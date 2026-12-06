@@ -6,7 +6,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Shell, LAUNCHD_LABEL } from "./common.js";
+import { LAUNCHD_LABEL, run } from "./common.js";
 
 function plistPath(): string {
   return path.join(os.homedir(), "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
@@ -38,15 +38,15 @@ function plistContents(pythonExe: string): string {
 `;
 }
 
-export async function registerMacService($: Shell, pythonExe: string): Promise<void> {
+export async function registerMacService(pythonExe: string): Promise<void> {
   const target = plistPath();
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, plistContents(pythonExe), "utf-8");
 
   // Unload first (idempotent re-install) then load, ignoring errors if it
   // wasn't loaded yet.
-  await $`launchctl unload ${target}`.quiet().nothrow();
-  await $`launchctl load -w ${target}`.quiet().nothrow();
+  await run("launchctl", ["unload", target], { nothrow: true });
+  await run("launchctl", ["load", "-w", target], { nothrow: true });
 }
 
 export async function isMacServiceRegistered(): Promise<boolean> {
@@ -58,9 +58,9 @@ export async function isMacServiceRegistered(): Promise<boolean> {
   }
 }
 
-export async function unregisterMacService($: Shell): Promise<void> {
+export async function unregisterMacService(): Promise<void> {
   const target = plistPath();
-  await $`launchctl unload ${target}`.quiet().nothrow();
+  await run("launchctl", ["unload", target], { nothrow: true });
   await fs.rm(target, { force: true });
 }
 
@@ -69,8 +69,8 @@ export async function unregisterMacService($: Shell): Promise<void> {
  * (see restartWindowsService for why) -- unload/load cycles the process so
  * it re-imports the updated modules.
  */
-export async function restartMacService($: Shell): Promise<void> {
+export async function restartMacService(): Promise<void> {
   const target = plistPath();
-  await $`launchctl unload ${target}`.quiet().nothrow();
-  await $`launchctl load -w ${target}`.quiet().nothrow();
+  await run("launchctl", ["unload", target], { nothrow: true });
+  await run("launchctl", ["load", "-w", target], { nothrow: true });
 }

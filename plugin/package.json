@@ -5,6 +5,9 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
   "files": [
     "dist",
     "../gateway"
@@ -14,7 +17,7 @@
     "watch": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
-    "@opencode-ai/plugin": "^1.18.31"
+    "@opencode/plugin": "^2.4.5"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
