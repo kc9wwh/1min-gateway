@@ -26,7 +26,7 @@ import { defaultConfig, readConfig, writeConfig } from "./gateway-config.js";
 import { registerLinuxService, restartLinuxService } from "./platform/linux.js";
 import { registerMacService, restartMacService } from "./platform/macos.js";
 import { registerWindowsService, restartWindowsService } from "./platform/windows.js";
-import type { Shell } from "./platform/common.js";
+import { run } from "./platform/common.js";
 import { findFreePort, isGatewayHealthy } from "./port.js";
 
 export interface InstallResult {
@@ -57,30 +57,26 @@ export function gatewaySourceDir(): string {
   return path.join(here, "..", "..", "gateway");
 }
 
-async function commandWorks($: Shell, cmd: string, ...args: string[]): Promise<boolean> {
-  try {
-    const result = await $`${cmd} ${args}`.quiet().nothrow();
-    return result.exitCode === 0;
-  } catch {
-    return false;
-  }
+async function commandWorks(cmd: string, ...args: string[]): Promise<boolean> {
+  const result = await run(cmd, args, { nothrow: true });
+  return result.exitCode === 0;
 }
 
-async function bootstrapPython($: Shell, log: Logger): Promise<string> {
+async function bootstrapPython(log: Logger): Promise<string> {
   const vDir = venvDir();
   const vPython = venvPython();
   const src = gatewaySourceDir();
 
-  if (await commandWorks($, "uv", "--version")) {
+  if (await commandWorks("uv", "--version")) {
     log("1min-gateway: bootstrapping Python via uv...");
-    await $`uv venv ${vDir} --python 3.11`.quiet().nothrow();
-    await $`uv pip install --python ${vPython} -e ${src}`.quiet();
+    await run("uv", ["venv", vDir, "--python", "3.11"], { nothrow: true });
+    await run("uv", ["pip", "install", "--python", vPython, "-e", src]);
     return vPython;
   }
 
   let systemPython: string | null = null;
-  if (await commandWorks($, "python3", "--version")) systemPython = "python3";
-  else if (await commandWorks($, "python", "--version")) systemPython = "python";
+  if (await commandWorks("python3", "--version")) systemPython = "python3";
+  else if (await commandWorks("python", "--version")) systemPython = "python";
 
   if (!systemPython) {
     throw new Error(
@@ -90,20 +86,20 @@ async function bootstrapPython($: Shell, log: Logger): Promise<string> {
   }
 
   log(`1min-gateway: uv not found; falling back to ${systemPython} + venv...`);
-  await $`${systemPython} -m venv ${vDir}`.quiet();
-  await $`${vPython} -m pip install --upgrade pip`.quiet().nothrow();
-  await $`${vPython} -m pip install -e ${src}`.quiet();
+  await run(systemPython, ["-m", "venv", vDir]);
+  await run(vPython, ["-m", "pip", "install", "--upgrade", "pip"], { nothrow: true });
+  await run(vPython, ["-m", "pip", "install", "-e", src]);
   return vPython;
 }
 
-async function registerService($: Shell, pythonExe: string, log: Logger): Promise<void> {
+async function registerService(pythonExe: string, log: Logger): Promise<void> {
   log(`1min-gateway: registering background service for ${process.platform}...`);
   if (process.platform === "win32") {
-    await registerWindowsService($, pythonExe);
+    await registerWindowsService(pythonExe);
   } else if (process.platform === "darwin") {
-    await registerMacService($, pythonExe);
+    await registerMacService(pythonExe);
   } else {
-    await registerLinuxService($, pythonExe);
+    await registerLinuxService(pythonExe);
   }
 }
 
@@ -111,7 +107,7 @@ function baseUrlFor(host: string, port: number): string {
   return `http://${host}:${port}/v1`;
 }
 
-export async function installGateway($: Shell, log: Logger = () => {}): Promise<InstallResult> {
+export async function installGateway(log: Logger = () => {}): Promise<InstallResult> {
   const cfgPath = configFilePath();
   const existing = await readConfig(cfgPath);
 
@@ -139,8 +135,8 @@ export async function installGateway($: Shell, log: Logger = () => {}): Promise<
     );
   }
 
-  const pythonExe = await bootstrapPython($, log);
-  await registerService($, pythonExe, log);
+  const pythonExe = await bootstrapPython(log);
+  await registerService(pythonExe, log);
 
   const baseUrl = baseUrlFor(config.host, config.port);
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -169,7 +165,7 @@ export async function installGateway($: Shell, log: Logger = () => {}): Promise<
  * on-demand way to pick up a code change: stop the service, start it, wait
  * for `/health` to come back.
  */
-export async function restartGateway($: Shell, log: Logger = () => {}): Promise<RestartResult> {
+export async function restartGateway(log: Logger = () => {}): Promise<RestartResult> {
   const cfgPath = configFilePath();
   const config = await readConfig(cfgPath);
   const host = config?.host ?? "127.0.0.1";
@@ -178,11 +174,11 @@ export async function restartGateway($: Shell, log: Logger = () => {}): Promise<
 
   log(`1min-gateway: restarting service for ${process.platform}...`);
   if (process.platform === "win32") {
-    await restartWindowsService($);
+    await restartWindowsService();
   } else if (process.platform === "darwin") {
-    await restartMacService($);
+    await restartMacService();
   } else {
-    await restartLinuxService($);
+    await restartLinuxService();
   }
 
   for (let attempt = 0; attempt < 10; attempt++) {

@@ -51,7 +51,7 @@ Add the plugin to your (global or per-project) `opencode.json`:
 
 ```json
 {
-  "plugin": ["file:///C:/Users/Knott/dev/1min-gateway/plugin"]
+  "plugins": ["file:///C:/Users/Knott/dev/1min-gateway/plugin"]
 }
 ```
 
@@ -212,7 +212,7 @@ subagent picked and forwards that model ID to 1min.ai unchanged.
   units per OS.
 - **Session cost tracking via a header, not the OpenAI wire format.**
   OpenCode's session ID has no home in a standard `/v1/chat/completions`
-  request, so the plugin's `chat.headers` hook adds
+  request, so the plugin's `model.request` hook adds
   `x-opencode-session-id`, which the gateway reads to attribute usage/cost
   per session (`GET /v1/usage`).
 
@@ -242,15 +242,10 @@ npm run build
 
 ## Status
 
-Built per `PROMPT.md`. The two VERIFY EARLY items were confirmed against
-the actual published `@opencode-ai/plugin`/`@opencode-ai/sdk` 1.18.x
-packages before the plugin was written:
+Built per `PROMPT.md`, and ported to the OpenCode V2 plugin API
+(`@opencode/plugin` 2.4.x):
 
-1. Custom providers are registered from the `config` hook by writing
-   `Config.provider[<id>] = { npm: "@ai-sdk/openai-compatible", options: {
-   baseURL, apiKey }, models: {...} }` — confirmed directly from the SDK's
-   generated `ProviderConfig` type.
-2. Per-subagent model overrides do flow to the gateway: the
-   `@ai-sdk/openai-compatible` client always sends `model: this.modelId` in
-   the request body, so whatever model a subagent resolves to is exactly
-   what arrives at `/v1/chat/completions`.
+1. Custom providers are registered via `ctx.provider.transform` using
+   `package: "@opencode/ai/providers/openai-compatible"`, `activation: "enabled"`,
+   and `settings: { baseURL, apiKey }`.
+2. Session IDs are forwarded to the gateway via `ctx.session.hook("model.request", ..., { providerID: "1min-gateway" })`.

@@ -6,7 +6,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Shell, SYSTEMD_UNIT } from "./common.js";
+import { run, SYSTEMD_UNIT } from "./common.js";
 
 function unitDir(): string {
   const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
@@ -30,13 +30,13 @@ WantedBy=default.target
 `;
 }
 
-export async function registerLinuxService($: Shell, pythonExe: string): Promise<void> {
+export async function registerLinuxService(pythonExe: string): Promise<void> {
   const target = unitPath();
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, unitContents(pythonExe), "utf-8");
 
-  await $`systemctl --user daemon-reload`.quiet().nothrow();
-  await $`systemctl --user enable --now ${SYSTEMD_UNIT}`.quiet().nothrow();
+  await run("systemctl", ["--user", "daemon-reload"], { nothrow: true });
+  await run("systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT], { nothrow: true });
 }
 
 export async function isLinuxServiceRegistered(): Promise<boolean> {
@@ -48,8 +48,8 @@ export async function isLinuxServiceRegistered(): Promise<boolean> {
   }
 }
 
-export async function unregisterLinuxService($: Shell): Promise<void> {
-  await $`systemctl --user disable --now ${SYSTEMD_UNIT}`.quiet().nothrow();
+export async function unregisterLinuxService(): Promise<void> {
+  await run("systemctl", ["--user", "disable", "--now", SYSTEMD_UNIT], { nothrow: true });
   await fs.rm(unitPath(), { force: true });
 }
 
@@ -57,6 +57,6 @@ export async function unregisterLinuxService($: Shell): Promise<void> {
  * Restart the systemd user unit. Needed after every gateway source code
  * change (see restartWindowsService for why).
  */
-export async function restartLinuxService($: Shell): Promise<void> {
-  await $`systemctl --user restart ${SYSTEMD_UNIT}`.quiet().nothrow();
+export async function restartLinuxService(): Promise<void> {
+  await run("systemctl", ["--user", "restart", SYSTEMD_UNIT], { nothrow: true });
 }
